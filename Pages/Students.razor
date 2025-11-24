@@ -1,0 +1,244 @@
+@page "/students"
+@using StudentCoursesApp.Data.Models
+@using StudentCoursesApp.Services
+@inject StudentService StudentService
+@inject IJSRuntime JSRuntime
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h2 class="display-6 text-primary">
+                    <i class="bi bi-people-fill me-2"></i>Student Management
+                </h2>
+                <div class="student-count badge bg-primary fs-6">
+                    Total: @(students?.Count ?? 0) Students
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Student Card -->
+    <div class="row mb-4">
+        <div class="col-lg-6">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="card-title mb-0">
+                        <i class="bi bi-person-plus me-2"></i>Add New Student
+                    </h5>
+                </div>
+                <div class="card-body">
+                    <div class="input-group">
+                        <input @bind="newStudentName" 
+                               @onkeypress="HandleKeyPress"
+                               class="form-control form-control-lg" 
+                               placeholder="Enter student name..."
+                               maxlength="50" />
+                        <button @onclick="AddStudent" 
+                                class="btn btn-success btn-lg px-4"
+                                disabled="@(string.IsNullOrWhiteSpace(newStudentName))">
+                            <i class="bi bi-plus-circle me-2"></i>Add
+                        </button>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(newStudentName))
+                    {
+                        <small class="text-muted mt-2 d-block">
+                            Characters: @newStudentName.Length/50
+                        </small>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Students List -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-light">
+                    <h5 class="card-title mb-0 text-dark">
+                        <i class="bi bi-list-ul me-2"></i>Students List
+                    </h5>
+                </div>
+                <div class="card-body p-0">
+                    @if (students == null)
+                    {
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                            <p class="mt-2 text-muted">Loading students...</p>
+                        </div>
+                    }
+                    else if (!students.Any())
+                    {
+                        <div class="text-center py-5">
+                            <i class="bi bi-people display-1 text-muted"></i>
+                            <h5 class="text-muted mt-3">No Students Found</h5>
+                            <p class="text-muted">Add your first student to get started!</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-striped mb-0">
+                                <thead class="table-dark">
+                                    <tr>
+                                        <th scope="col">Student Name</th>
+                                        <th scope="col">Courses Enrolled</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col" class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var student in students)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="d-flex align-items-center">
+                                                    <div class="student-avatar bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 40px; height: 40px;">
+                                                        @student.Name.Substring(0, 1).ToUpper()
+                                                    </div>
+                                                    <div>
+                                                        <h6 class="mb-0">@student.Name</h6>
+                                                        <small class="text-muted">ID: @student.Id</small>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="badge bg-info fs-6">
+                                                    @(student.Enrollments?.Count ?? 0) course(s)
+                                                </span>
+                                            </td>
+                                            <td>
+                                                @if ((student.Enrollments?.Count ?? 0) > 0)
+                                                {
+                                                    <span class="badge bg-success">
+                                                        <i class="bi bi-check-circle me-1"></i>Active
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning text-dark">
+                                                        <i class="bi bi-exclamation-circle me-1"></i>No Courses
+                                                    </span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                <button @onclick="() => DeleteStudent(student.Id)" 
+                                                        class="btn btn-outline-danger btn-sm"
+                                                        title="Delete Student">
+                                                    <i class="bi bi-trash"></i> Delete
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Student> students = new();
+    private string newStudentName = string.Empty;
+    private bool isLoading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStudents();
+    }
+
+    private async Task LoadStudents()
+    {
+        isLoading = true;
+        StateHasChanged(); // Force UI update to show loading
+
+        try
+        {
+            students = await StudentService.GetStudentsAsync();
+        }
+        catch (Exception ex)
+        {
+            // In a real app, you'd show a proper error message
+            Console.WriteLine($"Error loading students: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AddStudent()
+    {
+        if (!string.IsNullOrWhiteSpace(newStudentName))
+        {
+            try
+            {
+                var student = new Student { Name = newStudentName.Trim() };
+                await StudentService.AddStudentAsync(student);
+                newStudentName = string.Empty;
+                await LoadStudents(); // Reload the list
+                
+                // Success feedback (in real app, use toast notification)
+                Console.WriteLine("Student added successfully!");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error adding student: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task DeleteStudent(int id)
+    {
+        var studentToDelete = students.FirstOrDefault(s => s.Id == id);
+        if (studentToDelete != null)
+        {
+            // Simple confirmation (in real app, use modal dialog)
+            if (studentToDelete.Enrollments?.Count > 0)
+            {
+                // Confirm deletion for students with courses
+                if (!await JSRuntime.InvokeAsync<bool>("confirm", 
+                    $"Are you sure you want to delete {studentToDelete.Name}? This will also remove their course enrollments."))
+                {
+                    return;
+                }
+            }
+            else
+            {
+                if (!await JSRuntime.InvokeAsync<bool>("confirm", 
+                    $"Delete student {studentToDelete.Name}?"))
+                {
+                    return;
+                }
+            }
+
+            try
+            {
+                await StudentService.DeleteStudentAsync(id);
+                await LoadStudents(); // Reload the list
+                
+                // Success feedback
+                Console.WriteLine("Student deleted successfully!");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error deleting student: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await AddStudent();
+        }
+    }
+}
